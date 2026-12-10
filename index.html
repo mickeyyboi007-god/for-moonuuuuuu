@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Happy Birthday, Moonuuu</title>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Cormorant+Garamond:wght@500;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;
+ user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{position:fixed;inset:0;font-family:"Cormorant Garamond",Georgia,serif;color:#5a2a44;
+ background:radial-gradient(circle at 50% 35%,#fffaf3,#ffdce6 55%,#c9daf2)}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ gap:18px;padding:24px;text-align:center;transition:opacity .8s,visibility .8s}
+.hidden{opacity:0;visibility:hidden;pointer-events:none}
+h1{font:400 clamp(3rem,11vw,7rem)/1.15 "Great Vibes",cursive;color:#d94f7e}
+p{font-size:clamp(1.1rem,3.5vw,1.5rem)}
+#start{margin-top:14px;padding:16px 46px;border:1px solid #fff;border-radius:50px;cursor:pointer;
+ font:600 1.35rem "Cormorant Garamond",serif;color:#fff;background:linear-gradient(135deg,#ff80a8,#d94f7e);
+ animation:pulse 1.8s infinite}
+#start:disabled{opacity:.6;animation:none;cursor:wait}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #ff80a8aa}100%{box-shadow:0 0 0 22px #ff80a800}}
+#stage{position:relative;width:min(96vw,calc(86vh * 16 / 9));width:min(96vw,calc(86dvh * 16 / 9));
+ aspect-ratio:16/9;border-radius:14px;overflow:hidden;box-shadow:0 24px 60px #7a355540;background:#fff}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;
+ opacity:0;transform:scale(1.025);transition:opacity .7s,transform .9s}
+#stage canvas.active{opacity:1;transform:none}
+#hot{position:absolute;display:none;cursor:pointer}
+#hot.heart{clip-path:polygon(0 30%,8% 12%,25% 4%,40% 6%,52% 14%,65% 2%,82% 0,96% 12%,100% 32%,92% 58%,72% 85%,66% 100%,40% 90%,15% 70%,3% 52%)}
+#hint{min-height:1.6em;font-size:1.1rem}
+#mute{position:fixed;z-index:5;right:12px;top:calc(10px + env(safe-area-inset-top,0px));display:none;
+ padding:7px 16px;border:1px solid #d94f7e66;border-radius:30px;background:#ffffffcc;color:#5a2a44;
+ font:600 1rem "Cormorant Garamond",serif;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<section class="screen" id="welcome">
+  <h1>Happy Birthday,<br>Moonuuu</h1>
+  <p>A little surprise, made just for you</p>
+  <button id="start" disabled>Loading…</button>
+</section>
+<section class="screen hidden" id="show">
+  <div id="stage"><div id="hot" aria-label="Continue"></div></div>
+  <div id="hint"></div>
+</section>
+<button id="mute">Mute music</button>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(() => {
+"use strict";
+const PDF_FILE = "birthday.pdf";
+
+/* Hotspots: [left, top, width, height] measured on a 1456 x 819 view of each slide.
+   null = no navigation from that slide. */
+const HOTSPOTS = [
+  [385, 250, 710, 335],   // 1: "Happy Birthday" lettering (no button in PDF; set null to disable)
+  [618, 502, 300, 118],   // 2: Next
+  [755, 275, 490, 428],   // 3: Click here heart
+  [425, 140, 305, 258],   // 4: Click here
+  [118, 115, 490, 428],   // 5: Click here heart
+  [333, 440, 535, 100],   // 6: Click here
+  [755, 275, 490, 428],   // 7: Click here heart
+  null                    // 8: last slide
+];
+const HEARTS = [2, 4, 6];  // zero-based slides with a heart-shaped hotspot
+
+const $ = id => document.getElementById(id);
+const stage = $("stage"), hot = $("hot"), start = $("start"), mute = $("mute");
+const pages = [];
+let current = 0, busy = false;
+
+/* ---------- Load and render every page before starting ---------- */
+async function load() {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const pdf = await pdfjsLib.getDocument({ url: PDF_FILE, isEvalSupported: false }).promise;
+  if (pdf.numPages !== HOTSPOTS.length) throw new Error("Wrong PDF");
+  for (let n = 1; n <= pdf.numPages; n++) {
+    start.textContent = `Wrapping your gift… ${n}/${pdf.numPages}`;
+    const page = await pdf.getPage(n);
+    const viewport = page.getViewport({ scale: 1920 / page.getViewport({ scale: 1 }).width });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+    stage.insertBefore(canvas, hot);
+    pages.push(canvas);
+  }
+  start.textContent = "Click Here";
+  start.disabled = false;
+}
+
+function showSlide(i) {
+  current = i;
+  pages.forEach((c, n) => c.classList.toggle("active", n === i));
+  const spot = HOTSPOTS[i];
+  hot.style.display = "none";
+  hot.className = HEARTS.includes(i) ? "heart" : "";
+  $("hint").textContent = i === 0 && spot ? "Tap “Happy Birthday” to open" : "";
+  setTimeout(() => {               // ignore taps while the slide is fading in
+    if (spot) {
+      const [x, y, w, h] = spot;
+      Object.assign(hot.style, { display: "block",
+        left: x / 14.56 + "%", top: y / 8.19 + "%",
+        width: w / 14.56 + "%", height: h / 8.19 + "%" });
+    }
+    busy = false;
+  }, 800);
+}
+
+/* ---------- A tap counts only if it is one finger and does not move ---------- */
+function onTap(el, action) {
+  let down = null;
+  el.addEventListener("pointerdown", e => {
+    down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+  });
+  el.addEventListener("pointermove", e => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) down = null;
+  });
+  el.addEventListener("pointercancel", () => down = null);
+  el.addEventListener("pointerup", e => {
+    const ok = down && e.pointerId === down.id &&
+      document.elementFromPoint(e.clientX, e.clientY) === el;
+    down = null;
+    if (ok) action();
+  });
+  document.addEventListener("pointerdown", e => { if (!e.isPrimary) down = null; });
+}
+
+onTap(hot, () => {
+  if (busy || !HOTSPOTS[current] || current >= pages.length - 1) return;
+  busy = true;
+  showSlide(current + 1);
+});
+
+onTap(start, () => {
+  if (busy || start.disabled) return;
+  busy = true;
+  startMusic();
+  $("welcome").classList.add("hidden");
+  $("show").classList.remove("hidden");
+  showSlide(0);
+});
+
+/* ---------- Block scrolling, dragging, menus and arrow keys ---------- */
+["wheel", "touchmove", "dragstart", "contextmenu", "selectstart", "gesturestart"].forEach(t =>
+  document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener("keydown", e => {
+  if (/^(Arrow|Page|Home|End| )/.test(e.key)) e.preventDefault();
+});
+
+/* ---------- Soft music-box loop, made in the browser (no audio file) ---------- */
+let audio, volume, muted = false, beat = 0;
+const NOTES = [523, 659, 784, 1047, 440, 523, 659, 880, 349, 440, 523, 698, 392, 494, 587, 784];
+function startMusic() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  audio = new AC();
+  audio.resume();
+  volume = audio.createGain();
+  volume.connect(audio.destination);
+  mute.style.display = "block";
+  setInterval(() => {
+    if (muted || audio.state !== "running") return;
+    const t = audio.currentTime, osc = audio.createOscillator(), env = audio.createGain();
+    osc.type = "triangle";
+    osc.frequency.value = NOTES[beat++ % NOTES.length];
+    env.gain.setValueAtTime(0.09, t);
+    env.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+    osc.connect(env).connect(volume);
+    osc.start(t);
+    osc.stop(t + 1.5);
+  }, 420);
+}
+mute.addEventListener("click", () => {
+  muted = !muted;
+  volume.gain.value = muted ? 0 : 1;
+  mute.textContent = muted ? "Play music" : "Mute music";
+});
+
+load().catch(err => {
+  console.error(err);
+  start.textContent = "Could not load birthday.pdf";
+});
+})();
+</script>
+</body>
+</html>
